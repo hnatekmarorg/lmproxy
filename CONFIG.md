@@ -65,7 +65,7 @@ The `server` section configures the proxy's HTTP server binding.
 | `port` | integer | No | `8080` | Server port number (1-65535). |
 | `max_request_body_size` | integer | No | `104857600` (100MB) | Maximum request body size in bytes. Set to `0` for no limit (not recommended for production). |
 | `timeout` | integer | No | `3600` (1 hour) | Request timeout in seconds. |
-| `reachable_only` | boolean | No | `false` | When `true`, the `GET /v1/models` endpoint queries each upstream's `/v1/models` in real-time and only returns models that are actually available on their respective upstream server. Default `false` preserves current behavior (returns all configured models). |
+| `reachable_only` | boolean | No | `true` | When `true`, the `GET /v1/models` endpoint queries each upstream's `/v1/models` in real-time and only returns models that are actually available on their respective upstream server. Default `true` enriches `/v1/models` with upstream metadata in real-time. |
 
 ### Server Configuration Example
 
@@ -295,6 +295,45 @@ models:
 
 ---
 
+## Top-Level Models Configuration
+
+The top-level `models` field (outside of `endpoints`) defines global model definitions that are available in the `/v1/models` endpoint. These models are listed alongside endpoint models but do not route requests by themselves — they serve as discovery entries and can be referenced via body-based routing.
+
+```yaml
+# Optional: global model definitions
+models:
+  - id: "global-model"
+    path: "/global-path"
+    body:
+      temperature: 0.7
+```
+
+---
+
+## Helm Chart Configuration Values
+
+The Helm chart in `charts/lm-proxy/` exposes the following configuration values:
+
+| Value | Description | Default |
+|-------|-------------|---------|
+| `replicaCount` | Number of pod replicas | `1` |
+| `image.repository` | Container image repository | `hnatekmarorg/lmproxy` |
+| `image.tag` | Container image tag | `latest` |
+| `image.pullPolicy` | Image pull policy | `IfNotPresent` |
+| `ingress.enabled` | Enable Kubernetes Ingress | `true` |
+| `ingress.className` | Ingress class name | `nginx` |
+| `ingress.host` | Ingress hostname | `lm-proxy.example.com` |
+| `ingress.tls.enabled` | Enable TLS for ingress | `true` |
+| `ingress.tls.secretName` | TLS secret name | `lm-proxy-tls` |
+| `config.server.port` | Proxy listen port | `9090` |
+| `config.logging.level` | Log level | `info` |
+| `config.logging.format` | Log format | `text` |
+| `config.endpoints` | Backend endpoints array | `[]` |
+
+See `charts/lm-proxy/values.yaml` for the full reference and `charts/lm-proxy/README.md` for usage instructions.
+
+---
+
 ## API Endpoints
 
 ### `GET /v1/models`
@@ -384,6 +423,8 @@ Below is a comprehensive example with all configuration options and inline comme
 server:
   host: "0.0.0.0"  # Bind address: 0.0.0.0 (all interfaces), 127.0.0.1 (localhost)
   port: 9090       # Listening port: 8080 default, 9090 in this example
+  max_request_body_size: 10485760  # Maximum request body size in bytes (10MB default)
+  timeout: 30      # Request timeout in seconds (30s default)
 
 # -----------------------------------------------------------------------------
 # Logging Configuration (Optional)
@@ -391,16 +432,6 @@ server:
 logging:
   level: "info"    # Log level: "debug", "info", "warn", "error"
   format: "json"   # Output format: "json" (structured) or "text" (human-readable)
-
-# -----------------------------------------------------------------------------
-# Request Size Limit (Optional)
-# -----------------------------------------------------------------------------
-max_request_body_size: 10485760  # Maximum request body size in bytes (10MB default)
-
-# -----------------------------------------------------------------------------
-# Timeout Configuration (Optional)
-# -----------------------------------------------------------------------------
-timeout: 30  # Request timeout in seconds (30s default)
 
 # -----------------------------------------------------------------------------
 # Endpoint Configurations
