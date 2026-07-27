@@ -1,9 +1,18 @@
 # Systemd Service Setup Guide for LLM Proxy
 
+## Prerequisites
+
+Before setting up the systemd service, ensure you have:
+
+- **Go 1.21+** installed (to build the lmproxy binary)
+- A built `lmproxy` binary (run `go build -o lmproxy main.go`)
+- A `config.yaml` file with your proxy configuration
+
 ## Quick Start
 
 ```bash
-# Deploy and start
+# Prerequisites: you need a pre-built lmproxy binary and config.yaml
+# Deploy and start (requires sudo for system installation)
 ./deploy.sh
 
 # Or manual installation
