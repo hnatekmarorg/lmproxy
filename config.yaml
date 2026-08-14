@@ -1,50 +1,419 @@
 server:
-  port: 9090
-  # max_request_body_size: 104857600  # Optional: max request body size in bytes (default: 100MB)
-  # Set to 0 for no limit (not recommended for production)
-  # timeout: 3600  # Optional: request timeout in seconds (default: 3600 = 1 hour)
-  # Supports 260K context + long generations with speed degradation
-  # reachable_only: false  # When true, /v1/models only returns models available on upstream
+  port: 9091
+  reachable_only: true
+  max_request_body_size: 104857600
 
 logging:
-  level: info  # debug, info, warn, error
-  format: text # text or json
-
-# Optional top-level model definitions (visible via GET /v1/models)
-# models:
-#   - id: global-model
-#     body:
-#       temperature: 0.7
+  level: debug
+  format: text
 
 endpoints:
-  - host: https://your-llm-server.com
+  # ──────────────────────────────────────────────
+  # Qwen3.6-27B dense AutoRound INT4 on 2× RTX 3090 (.189:8030)
+  # Vision + text with sampler profiles
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8030
     models:
-      # Model variant 1 - with thinking/reasoning mode
-      - id: model-name-thinking
-        path: /model-thinking
+      # Vision / non-thinking — deterministic for OCR/vision
+      - id: qwen36-vision
         body:
-          model: model-name
-          temperature: 0.6
+          model: Lorbus/Qwen3.6-27B-int4-AutoRound
+          temperature: 0
           top_p: 0.95
           top_k: 20
-          stream: true
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+      # Thinking mode — general tasks
+      # Official Qwen3.6-27B card: temp=1.0, top_p=0.95, top_k=20, min_p=0.0,
+      # presence_penalty=0.0, repetition_penalty=1.0
+      - id: qwen36-thinking
+        body:
+          model: Lorbus/Qwen3.6-27B-int4-AutoRound
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
           repetition_penalty: 1.0
         chat_template_kwargs:
           enable_thinking: true
           min_p: 0.0
 
-      # Model variant 2 - fast response mode
-      - id: model-name-fast
-        path: /model-fast
+      # Thinking mode — precise coding (e.g. WebDev)
+      # temperature=0.6, top_p=0.95, top_k=20, min_p=0.0
+      # presence_penalty=0.0, repetition_penalty=1.0
+      - id: qwen36-coding
         body:
-          model: model-name
-          temperature: 0.7
-          top_p: 0.8
+          model: Lorbus/Qwen3.6-27B-int4-AutoRound
+          temperature: 0.6
+          top_p: 0.95
           top_k: 20
-          stream: true
           presence_penalty: 0.0
-          frequency_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+          min_p: 0.0
+
+      # Instruct mode — non-thinking
+      # temperature=0.7, top_p=0.80, top_k=20, min_p=0.0
+      # presence_penalty=1.5, repetition_penalty=1.0
+      - id: qwen36-instruct
+        body:
+          model: Lorbus/Qwen3.6-27B-int4-AutoRound
+          temperature: 0.7
+          top_p: 0.80
+          top_k: 20
+          presence_penalty: 1.5
           repetition_penalty: 1.0
         chat_template_kwargs:
           enable_thinking: false
           min_p: 0.0
+
+      # Qwen3.6-35B-A3B (MoE, AWQ) — alternate TP2 resident on the SAME :8030 port.
+      # Only one of 27B/35B is up at a time; model name in body resolves which.
+      # Samplers per official Qwen3.6 card (same tiers as 27B).
+      - id: qwen36-35b-vision
+        body:
+          model: cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit
+          temperature: 0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+      - id: qwen36-35b-thinking
+        body:
+          model: cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+          min_p: 0.0
+
+      - id: qwen36-35b-coding
+        body:
+          model: cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit
+          temperature: 0.6
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+
+      - id: qwen36-35b-instruct
+        body:
+          model: cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit
+          temperature: 0.7
+          top_p: 0.80
+          top_k: 20
+          presence_penalty: 1.5
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+      # Qwen3.6-27B Uncensored Heretic v2 — GPTQ-Int4, same arch
+      # (Qwen3_5ForConditionalGeneration), native MTP preserved.
+      # Alternate TP2 resident on the SAME :8030 port. Vision-capable.
+      - id: qwen36-uncen-vision
+        body:
+          model: /models/qwen36-27b-uncensored
+          temperature: 0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+      - id: qwen36-uncen-thinking
+        body:
+          model: /models/qwen36-27b-uncensored
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+          min_p: 0.0
+
+      - id: qwen36-uncen-coding
+        body:
+          model: /models/qwen36-27b-uncensored
+          temperature: 0.6
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+          min_p: 0.0
+
+      - id: qwen36-uncen-instruct
+        body:
+          model: /models/qwen36-27b-uncensored
+          temperature: 0.7
+          top_p: 0.80
+          top_k: 20
+          presence_penalty: 1.5
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+          min_p: 0.0
+
+  # ──────────────────────────────────────────────
+  # Gemma 4 31B QAT w4a16-ct on 2× RTX 3090 (.189:8030)
+  # Text + vision. MTP drafter attached; thinking via enable_thinking.
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8030
+    models:
+      # Thinking mode — strong reasoning + vision
+      # Samplers per Google Gemma 4 model card: temp=1.0, top_p=0.95, top_k=64
+      # (standardized across all use cases, incl. thinking + tool calls).
+      - id: gemma-thinking
+        body:
+          model: /models/gemma4-31b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+
+      # Non-thinking / fast — direct output, still multimodal (vision-capable)
+      # Samplers per Google Gemma 4 model card (same standardized set).
+      - id: gemma
+        body:
+          model: /models/gemma4-31b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+      # DiffusionGemma 26B-A4B INT8 — shared :8030 port with gemma (mutually
+      # exclusive, both TP2). Reachability: this candidate only resolves when the
+      # port advertises /models/diffusiongemma-26b (i.e. this model is resident).
+      # NO enable_thinking pinned here: let the profile decide (thinking/instruct
+      # set it). Pinning it ON here forced it over clients (lmproxy config wins
+      # over request body) and made vision/instruct run the huge dLLM thinking
+      # canvas (~3x latency). Samplers/defaults set server-side.
+      - id: diffusiongemma
+        body:
+          model: /models/diffusiongemma-26b
+          temperature: 1.0
+          top_p: 0.95
+
+      # TheDrummer Skyfall 31B v4.2 — Q6_K GGUF, llama.cpp server (.189:8030)
+      # Mistral-based, text-only (no vision). Thinking via /think in system msg,
+      # NOT via chat_template_kwargs.enable_thinking (Skyfall's Jinja template
+      # ignores that kwarg — it checks raw_system_message for "/think").
+      # Default samplers from model props: temp=0.8, top_k=40, top_p=0.95, min_p=0.05.
+      # Alternate .189 resident — same :8030 port, mutually exclusive with vLLM models.
+      - id: skyfall
+        body:
+          model: skyfall-31b
+          temperature: 0.8
+          top_p: 0.95
+          top_k: 40
+          min_p: 0.05
+          repetition_penalty: 1.0
+
+  # ──────────────────────────────────────────────
+  # DGX Spark — DeepSeek-V4-Flash-DSpark (.136:8000)
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.136:8000
+    models:
+      - id: minimax-adaptive
+        body:
+          model: lukealonso/MiniMax-M3-NVFP4
+          temperature: 1
+          top_p: 0.95
+        chat_template_kwargs:
+          thinking_mode: adaptive
+
+      - id: minimax-thinking
+        body:
+          model: lukealonso/MiniMax-M3-NVFP4
+          temperature: 1
+          top_p: 0.95
+        chat_template_kwargs:
+          thinking_mode: enabled
+
+      - id: minimax
+        body:
+          model: lukealonso/MiniMax-M3-NVFP4
+          temperature: 1
+          top_p: 0.95
+        chat_template_kwargs:
+          thinking_mode: disabled
+
+      - id: deepseek-max
+        body:
+          model: deepseek-ai/DeepSeek-V4-Flash-DSpark
+          temperature: 1
+          top_p: 1
+        chat_template_kwargs:
+          thinking: true
+        # NOTE: reasoning_effort deliberately NOT set here — profile values
+        # OVERWRITE client values (util.MergeMap), so pinning it would block
+        # client-side overrides. Clients (Hermes agent.reasoning_effort,
+        # Crush default_reasoning_effort) pass low/high/max themselves.
+
+      - id: deepseek
+        body:
+          model: deepseek-ai/DeepSeek-V4-Flash-DSpark
+          temperature: 1
+          top_p: 1
+        chat_template_kwargs:
+          thinking: false
+
+      - id: qwen-thinking
+        body:
+          model: Qwen/Qwen3.5-397B
+          temperature: 0.6
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          min_p: 0.0
+
+      - id: qwen-coding
+        body:
+          model: Qwen/Qwen3.5-397B
+          temperature: 0.7
+          top_p: 0.8
+          top_k: 20
+          presence_penalty: 1.5
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+          min_p: 0.0
+
+      # GLM-5.2 — Z.AI recommended: temperature=1.0, top_p=0.95
+      # "Not recommended to adjust both simultaneously" (Z.AI migration docs)
+      # Source: generation_config.json + chat_template.jinja
+      # effective_reasoning_effort: max (default, deep CoT) or high (enhanced, shorter)
+      # enable_thinking: true (default per template) | false (direct output)
+
+      - id: glm-max
+        body:
+          model: QuantTrio/GLM-5.2-Int4-Int8Mix
+          temperature: 1.0
+          top_p: 0.95
+        chat_template_kwargs:
+          enable_thinking: true
+          effective_reasoning_effort: max
+
+      - id: glm-high
+        body:
+          model: QuantTrio/GLM-5.2-Int4-Int8Mix
+          temperature: 1.0
+          top_p: 0.95
+        chat_template_kwargs:
+          enable_thinking: true
+          effective_reasoning_effort: high
+
+      - id: glm
+        body:
+          model: QuantTrio/GLM-5.2-Int4-Int8Mix
+          temperature: 1.0
+          top_p: 0.95
+        chat_template_kwargs:
+          enable_thinking: false
+
+  # ──────────────────────────────────────────────
+  # Generic profiles — clients address these IDs and lmproxy routes to the
+  # first *reachable* candidate model at request time. This decouples harnesses
+  # from concrete backends: swap models (e.g. via the .189 UI) and the same
+  # profile keeps working, routing to whatever is actually up.
+  #
+  # Candidate order = preference (first reachable wins). Profile-level
+  # body/chat_template_kwargs override the chosen candidate's defaults.
+  # ──────────────────────────────────────────────
+profiles:
+  # ── Tier 1: vision-capable (.189) — qwen3.6* / gemma4 / diffusiongemma ──
+  # Generic lanes. Whichever .189 model is resident wins; no non-vision fallback.
+  - id: thinking
+    candidates:
+      - gemma-thinking
+      - diffusiongemma
+      - skyfall
+      - qwen36-thinking
+      - qwen36-35b-thinking
+      - qwen36-uncen-thinking
+    chat_template_kwargs:
+      enable_thinking: true
+
+  # Non-thinking / instruct — fast, direct answers
+  - id: instruct
+    candidates:
+      - gemma
+      - diffusiongemma
+      - skyfall
+      - qwen36-instruct
+      - qwen36-35b-instruct
+      - qwen36-uncen-instruct
+    chat_template_kwargs:
+      enable_thinking: false
+
+  # Coding — precise, thinking-enabled
+  - id: coding
+    candidates:
+      - gemma-thinking
+      - diffusiongemma
+      - skyfall
+      - qwen36-coding
+      - qwen36-35b-coding
+      - qwen36-uncen-coding
+    chat_template_kwargs:
+      enable_thinking: true
+
+  # Vision — multimodal
+  - id: vision
+    candidates:
+      - gemma
+      - diffusiongemma
+      - qwen36-vision
+      - qwen36-35b-vision
+      - qwen36-uncen-vision
+
+  # ── Tier 2: larger, non-vision (Sparks .136) — OWN category ──
+  # deepseek-v4 / glm5.2 / qwen3.5-397B / minimax. Addressed explicitly or via
+  # power-*; never silently substituted into the vision-capable generic lanes.
+  - id: power-thinking
+    candidates:
+      - glm-max
+      - deepseek-max
+      - minimax-thinking
+      - qwen-thinking
+    chat_template_kwargs:
+      enable_thinking: true
+
+  - id: power-instruct
+    candidates:
+      - glm
+      - deepseek
+      - minimax
+    chat_template_kwargs:
+      enable_thinking: false
+
+  - id: power-coding
+    candidates:
+      - glm-high
+      - deepseek-max
+      - qwen-coding
+      - minimax
+    chat_template_kwargs:
+      enable_thinking: true
+
