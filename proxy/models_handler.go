@@ -128,6 +128,33 @@ func (p *Proxy) getReachableModels() []ModelResponse {
 		}
 	}
 
+	// Profiles are listed when at least one candidate is reachable.
+	for _, profile := range p.profiles {
+		if seen[profile.ID] {
+			continue
+		}
+		if _, model, ok := p.resolveProfileTarget(&profile, "models"); ok && model != nil {
+			// Enrich from the resolved candidate's upstream metadata (by upstream model name).
+			var upstream upstreamModel
+			var upstreamName string
+			if model.Body != nil {
+				if m, ok := model.Body["model"].(string); ok && m != "" {
+					upstreamName = m
+				}
+			}
+			if um, ok := reachableMap[upstreamName]; ok {
+				upstream = um
+			} else if um, ok := reachableMap[model.ID]; ok {
+				upstream = um
+			}
+			resp := modelConfigToResponse(*model, now, upstream)
+			resp.ID = profile.ID
+			resp.OwnedBy = "profile:" + resp.ID
+			seen[profile.ID] = true
+			result = append(result, resp)
+		}
+	}
+
 	return result
 }
 
@@ -218,6 +245,24 @@ func (p *Proxy) getAllModels() []ModelResponse {
 				result = append(result, modelConfigToResponse(model, now, upstreamModel{}))
 			}
 		}
+	}
+
+	// Always list profiles (they appear when at least one candidate is configured).
+	for _, profile := range p.profiles {
+		if seen[profile.ID] {
+			continue
+		}
+		seen[profile.ID] = true
+		resp := ModelResponse{
+			ID:      profile.ID,
+			Object:  "model",
+			Created: now,
+			OwnedBy: "profile:" + profile.ID,
+		}
+		if profile.Path != "" {
+			resp.Root = profile.ID
+		}
+		result = append(result, resp)
 	}
 
 	return result

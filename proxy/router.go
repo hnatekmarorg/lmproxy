@@ -32,6 +32,16 @@ func (p *Proxy) resolveTargetURL(requestURL *url.URL, requestID string) (*config
 		}
 	}
 
+	// Profile path-based routing
+	if profile := p.findProfileForPath(requestURL.Path); profile != nil {
+		targetURL, modelConfig, ok := p.resolveProfileTarget(profile, requestID)
+		if ok {
+			slog.Debug("Route resolved by profile path", "request_id", requestID, "profile", profile.ID, "endpoint", targetURL.String(), "path", requestURL.Path)
+			return nil, modelConfig, targetURL
+		}
+		slog.Warn("Profile path has no usable candidate", "request_id", requestID, "profile", profile.ID, "path", requestURL.Path)
+	}
+
 	// No matching model found
 	slog.Warn("No matching model found for path", "request_id", requestID, "path", requestURL.Path)
 	return nil, nil, nil
@@ -42,6 +52,16 @@ func (p *Proxy) findModelForPath(endpoint *config.Endpoint, path string) *config
 		if model.Path != "" && strings.HasPrefix(path, model.Path) {
 			slog.Debug("Model selected", "model_id", model.ID, "model_path", model.Path, "request_path", path)
 			return &model
+		}
+	}
+	return nil
+}
+
+// findProfileForPath returns the profile whose Path prefix matches, if any.
+func (p *Proxy) findProfileForPath(path string) *config.Profile {
+	for i := range p.profiles {
+		if p.profiles[i].Path != "" && strings.HasPrefix(path, p.profiles[i].Path) {
+			return &p.profiles[i]
 		}
 	}
 	return nil
@@ -105,6 +125,17 @@ func (p *Proxy) resolveTargetByModelID(r *http.Request, requestID string) (*url.
 
 	slog.Debug("Body-based routing", "request_id", requestID, "model", partial.Model)
 
+	// Profiles take priority: the requested ID may be a generic profile.
+	if profile := p.profileForID(partial.Model); profile != nil {
+		targetURL, modelConfig, ok := p.resolveProfileTarget(profile, requestID)
+		if ok {
+			slog.Debug("Route resolved by profile", "request_id", requestID, "profile", partial.Model, "endpoint", targetURL.String())
+			return targetURL, modelConfig
+		}
+		slog.Warn("Profile has no usable candidate", "request_id", requestID, "profile", partial.Model)
+		return nil, nil
+	}
+
 	// Find the endpoint and model config
 	for i := range p.endpoints {
 		endpoint := &p.endpoints[i]
@@ -120,7 +151,20 @@ func (p *Proxy) resolveTargetByModelID(r *http.Request, requestID string) (*url.
 			}
 		}
 	}
+	// Also check top-level models
+	// NOTE: top-level models are listed in /v1/models but have no endpoint host,
+	// so they are not routable. Body routing intentionally ignores them.
 
 	slog.Warn("No matching model found for model ID", "request_id", requestID, "model", partial.Model)
 	return nil, nil
+}
+
+// profileForID returns the profile with the given ID, if any.
+func (p *Proxy) profileForID(id string) *config.Profile {
+	for i := range p.profiles {
+		if p.profiles[i].ID == id {
+			return &p.profiles[i]
+		}
+	}
+	return nil
 }

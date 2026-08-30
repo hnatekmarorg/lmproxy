@@ -9,71 +9,12 @@ logging:
 
 endpoints:
   # ──────────────────────────────────────────────
-  # Qwen3.6-27B dense AutoRound INT4 on 2× RTX 3090 (.189:8030)
-  # Vision + text with sampler profiles
+  # Qwen3.6-35B-A3B (MoE, AWQ) — alternate TP2 resident on the SAME :8030 port.
+  # Only one model is up at a time; model name in body resolves which.
+  # Samplers per official Qwen3.6 card (same tiers as 27B).
   # ──────────────────────────────────────────────
   - host: http://172.16.100.189:8030
     models:
-      # Vision / non-thinking — deterministic for OCR/vision
-      - id: qwen36-vision
-        body:
-          model: Lorbus/Qwen3.6-27B-int4-AutoRound
-          temperature: 0
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: false
-
-      # Thinking mode — general tasks
-      # Official Qwen3.6-27B card: temp=1.0, top_p=0.95, top_k=20, min_p=0.0,
-      # presence_penalty=0.0, repetition_penalty=1.0
-      - id: qwen36-thinking
-        body:
-          model: Lorbus/Qwen3.6-27B-int4-AutoRound
-          temperature: 1.0
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: true
-          min_p: 0.0
-
-      # Thinking mode — precise coding (e.g. WebDev)
-      # temperature=0.6, top_p=0.95, top_k=20, min_p=0.0
-      # presence_penalty=0.0, repetition_penalty=1.0
-      - id: qwen36-coding
-        body:
-          model: Lorbus/Qwen3.6-27B-int4-AutoRound
-          temperature: 0.6
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: true
-          min_p: 0.0
-
-      # Instruct mode — non-thinking
-      # temperature=0.7, top_p=0.80, top_k=20, min_p=0.0
-      # presence_penalty=1.5, repetition_penalty=1.0
-      - id: qwen36-instruct
-        body:
-          model: Lorbus/Qwen3.6-27B-int4-AutoRound
-          temperature: 0.7
-          top_p: 0.80
-          top_k: 20
-          presence_penalty: 1.5
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: false
-          min_p: 0.0
-
-      # Qwen3.6-35B-A3B (MoE, AWQ) — alternate TP2 resident on the SAME :8030 port.
-      # Only one of 27B/35B is up at a time; model name in body resolves which.
-      # Samplers per official Qwen3.6 card (same tiers as 27B).
       - id: qwen36-35b-vision
         body:
           model: cyankiwi/Qwen3.6-35B-A3B-AWQ-4bit
@@ -119,55 +60,62 @@ endpoints:
         chat_template_kwargs:
           enable_thinking: false
 
-      # Qwen3.6-27B Uncensored Heretic v2 — GPTQ-Int4, same arch
-      # (Qwen3_5ForConditionalGeneration), native MTP preserved.
-      # Alternate TP2 resident on the SAME :8030 port. Vision-capable.
-      - id: qwen36-uncen-vision
+  # ──────────────────────────────────────────────
+  # Qwen3.8-27B Cold-Fusion-GAIN V1.1 INT4-AutoRound on 2× RTX 3090 (.189:8031)
+  # JC1DA/Qwen3.8-27B-Cold-Fusion-GAIN-V1.1-INT4-Autoround (DavidAU merge,
+  # W4A16 AutoRound g128, ~19GB, vision + MTP FP16). vLLM 0.27.1 patched
+  # image, bf16 KV + FLASH_ATTN, ctx 262144 (auto-fit), TP2, no drafter.
+  # Served name: qwen3.8-27b-coldfusion-ga1n-int4.
+  # Replaces the retired qwen38-dflash2 (Frozenlock base + DFlash2 drafter).
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8031
+    models:
+      # Vision / non-thinking — deterministic for OCR/vision
+      - id: qwen38-vision
         body:
-          model: /models/qwen36-27b-uncensored
-          temperature: 0
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: false
-
-      - id: qwen36-uncen-thinking
-        body:
-          model: /models/qwen36-27b-uncensored
-          temperature: 1.0
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: true
-          min_p: 0.0
-
-      - id: qwen36-uncen-coding
-        body:
-          model: /models/qwen36-27b-uncensored
-          temperature: 0.6
-          top_p: 0.95
-          top_k: 20
-          presence_penalty: 0.0
-          repetition_penalty: 1.0
-        chat_template_kwargs:
-          enable_thinking: true
-          min_p: 0.0
-
-      - id: qwen36-uncen-instruct
-        body:
-          model: /models/qwen36-27b-uncensored
+          model: qwen3.8-27b
           temperature: 0.7
           top_p: 0.80
           top_k: 20
           presence_penalty: 1.5
-          repetition_penalty: 1.0
         chat_template_kwargs:
           enable_thinking: false
-          min_p: 0.0
+
+      # Thinking mode — general tasks (xhigh reasoning, model default)
+      - id: qwen38-thinking
+        body:
+          model: qwen3.8-27b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+        chat_template_kwargs:
+          enable_thinking: true
+          reasoning_effort: xhigh
+
+      # Thinking mode — precise coding
+      - id: qwen38-coding
+        body:
+          model: qwen3.8-27b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+        chat_template_kwargs:
+          enable_thinking: true
+          reasoning_effort: xhigh
+
+      # Instruct mode — non-thinking, direct output
+      - id: qwen38-instruct
+        body:
+          model: qwen3.8-27b
+          temperature: 0.7
+          top_p: 0.80
+          top_k: 20
+          presence_penalty: 1.5
+        chat_template_kwargs:
+          enable_thinking: false
+
 
   # ──────────────────────────────────────────────
   # Gemma 4 31B QAT w4a16-ct on 2× RTX 3090 (.189:8030)
@@ -180,7 +128,7 @@ endpoints:
       # (standardized across all use cases, incl. thinking + tool calls).
       - id: gemma-thinking
         body:
-          model: /models/gemma4-31b
+          model: gemma4-31b-qat-w4a16
           temperature: 1.0
           top_p: 0.95
           top_k: 64
@@ -192,7 +140,7 @@ endpoints:
       # Samplers per Google Gemma 4 model card (same standardized set).
       - id: gemma
         body:
-          model: /models/gemma4-31b
+          model: gemma4-31b-qat-w4a16
           temperature: 1.0
           top_p: 0.95
           top_k: 64
@@ -213,20 +161,121 @@ endpoints:
           temperature: 1.0
           top_p: 0.95
 
-      # TheDrummer Skyfall 31B v4.2 — Q6_K GGUF, llama.cpp server (.189:8030)
-      # Mistral-based, text-only (no vision). Thinking via /think in system msg,
-      # NOT via chat_template_kwargs.enable_thinking (Skyfall's Jinja template
-      # ignores that kwarg — it checks raw_system_message for "/think").
-      # Default samplers from model props: temp=0.8, top_k=40, top_p=0.95, min_p=0.05.
-      # Alternate .189 resident — same :8030 port, mutually exclusive with vLLM models.
-      - id: skyfall
+  # ──────────────────────────────────────────────
+  # Gemma 4 26B-A4B MoE QAT W4A16 on 2× RTX 3090 (.189:8032)
+  # NeoChen compressed-tensors pack-quantized, served via vllm-omni:v0.26.0
+  # (the ONLY image with both the Gemma4 head_dim fix AND Marlin WNA16 MoE
+  # kernels). ~225 tok/s gen, ~505K tok/s prefill, 262K ctx, 9.15 GiB/GPU.
+  # Fast creative/chat engine — preferred in the generic lanes.
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8032
+    models:
+      - id: gemma4-26b-thinking
         body:
-          model: skyfall-31b
-          temperature: 0.8
+          model: gemma4-26b-moe
+          temperature: 1.0
           top_p: 0.95
-          top_k: 40
-          min_p: 0.05
+          top_k: 64
           repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+
+      - id: gemma4-26b
+        body:
+          model: gemma4-26b-moe
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          enable_thinking: false
+
+  # ──────────────────────────────────────────────
+  # Qwen3.6-27B-Fable-Fusion-711 Creative Writer (.189:8030)
+  # INT8 W8A16, heretic uncensored, MTP + vision.
+  # Purpose-built for fiction: plot/sub-plot generation, scene continue,
+  # vivid prosing, all genres. Shares :8030 with other TP2 residents
+  # (mutually exclusive — only one model up at a time).
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8030
+    models:
+      # Creative writing — thinking mode (plot planning + vivid prose)
+      - id: fable-thinking
+        body:
+          model: fable-fusion-711
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+        chat_template_kwargs:
+          enable_thinking: true
+          reasoning_effort: xhigh
+
+      # Creative writing — direct output (fast, non-thinking)
+      - id: fable
+        body:
+          model: fable-fusion-711
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 20
+        chat_template_kwargs:
+          enable_thinking: false
+
+  # ──────────────────────────────────────────────
+  # Muse-Glimmer-30B-AWQ-INT4 on 2× RTX 3090 (.189:8030)
+  # Dense 29.6B VLM, ViT-G/14 perception encoder, 131K context.
+  # compressed-tensors AWQ INT4 (W4A16). Requires the vllm-openai:muse-glimmer
+  # image (vLLM 0.26.1rc1+ — muse_glimmer arch + parsers; NOT in the 0.25.1 image).
+  # Served name: muse-glimmer-30b. Output = channel-scoped reasoning + XML ATEM
+  # tool calls (NOT JSON); --reasoning-parser muse_glimmer isolates CoT into
+  # message.reasoning and forces skip_special_tokens=False server-side.
+  #
+  # ⚠️ NO enable_thinking toggle — reasoning is ALWAYS on (channel to=self).
+  # The effort knob is `reasoning_strength`: low / medium / high / xhigh
+  # (default high). Samplers per Meta model card: temp 1.0, top_p 0.95, top_k 64.
+  # Shares :8030 with the other TP2 residents — only one model up at a time;
+  # reachability picks Muse-Glimmer only when it is the resident model.
+  # ──────────────────────────────────────────────
+  - host: http://172.16.100.189:8030
+    models:
+      # Thinking — general reasoning, high effort (model default)
+      - id: muse-glimmer-thinking
+        body:
+          model: muse-glimmer-30b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+        chat_template_kwargs:
+          reasoning_strength: high
+
+      # Coding / agentic — xhigh reasoning (model card: xhigh for coding/agentic)
+      - id: muse-glimmer-coding
+        body:
+          model: muse-glimmer-30b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+        chat_template_kwargs:
+          reasoning_strength: xhigh
+
+      # Fast / low-effort — short reasoning, vision-capable
+      - id: muse-glimmer-low
+        body:
+          model: muse-glimmer-30b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+        chat_template_kwargs:
+          reasoning_strength: low
+
+      # Vision — multimodal, high reasoning
+      - id: muse-glimmer-vision
+        body:
+          model: muse-glimmer-30b
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 64
+        chat_template_kwargs:
+          reasoning_strength: high
 
   # ──────────────────────────────────────────────
   # DGX Spark — DeepSeek-V4-Flash-DSpark (.136:8000)
@@ -235,7 +284,7 @@ endpoints:
     models:
       - id: minimax-adaptive
         body:
-          model: lukealonso/MiniMax-M3-NVFP4
+          model: nvidia/MiniMax-M3-NVFP4
           temperature: 1
           top_p: 0.95
         chat_template_kwargs:
@@ -243,7 +292,7 @@ endpoints:
 
       - id: minimax-thinking
         body:
-          model: lukealonso/MiniMax-M3-NVFP4
+          model: nvidia/MiniMax-M3-NVFP4
           temperature: 1
           top_p: 0.95
         chat_template_kwargs:
@@ -251,7 +300,7 @@ endpoints:
 
       - id: minimax
         body:
-          model: lukealonso/MiniMax-M3-NVFP4
+          model: nvidia/MiniMax-M3-NVFP4
           temperature: 1
           top_p: 0.95
         chat_template_kwargs:
@@ -277,9 +326,55 @@ endpoints:
         chat_template_kwargs:
           thinking: false
 
+      - id: glm-53-flash-thinking
+        body:
+          model: glm-5.3-flash
+          temperature: 1
+          top_p: 0.95
+        chat_template_kwargs:
+          clear_thinking: true
+
+      - id: glm-53-flash-coding
+        body:
+          model: glm-5.3-flash
+          temperature: 1
+          top_p: 0.95
+
+      - id: glm-53-flash-instruct
+        body:
+          model: glm-5.3-flash
+          temperature: 1
+          top_p: 0.95
+        chat_template_kwargs:
+          reasoning_effort: "low"
+
+
+      - id: qwen-flash-next-thinking
+        body:
+          model: dealignai/Qwen3.8-Flash-Next-UNCENSORED-FP8
+          temperature: 1
+          top_p: 0.95
+          top_k: 20
+          presence_penalty: 0.0
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          min_p: 0.0
+
+      - id: qwen-flash-next-instruct
+        body:
+          model: dealignai/Qwen3.8-Flash-Next-UNCENSORED-FP8
+          temperature: 0.7
+          top_p: 0.80
+          top_k: 20
+          presence_penalty: 1.5
+          repetition_penalty: 1.0
+        chat_template_kwargs:
+          min_p: 0.0
+          enable_thinking: false
+
       - id: qwen-thinking
         body:
-          model: Qwen/Qwen3.5-397B
+          model: dealignai/Qwen3.8-Flash-Next-UNCENSORED-FP8
           temperature: 0.6
           top_p: 0.95
           top_k: 20
@@ -332,6 +427,92 @@ endpoints:
         chat_template_kwargs:
           enable_thinking: false
 
+      # GLM-4.6-FP8 — zai-org/GLM-4.6-FP8, 355B MoE (32B active), 200K ctx.
+      # Served from the NAS NFS mount on the same 4× DGX Spark (TP=4).
+      # One resident model per endpoint: while GLM-4.6 is up, the other
+      # .136 candidates (deepseek/minimax/qwen3.5/glm5.2) are unreachable
+      # and reachable_only hides them from /v1/models.
+      # Samplers per model card (recommended evaluation parameters):
+      #   general: temperature 1.0
+      #   code eval: top_p=0.95, top_k=40
+      # Z.AI API defaults for GLM-4.6 are temp 1.0 / top_p 0.95 / top_k 40,
+      # so all three are pinned on every tier.
+      # Chat template: enable_thinking only (false appends /nothink).
+      # No reasoning_effort knob — that is GLM-5.x-only.
+      - id: glm46
+        body:
+          model: zai-org/GLM-4.6-FP8
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 40
+        chat_template_kwargs:
+          enable_thinking: true
+
+      - id: glm46-instruct
+        body:
+          model: zai-org/GLM-4.6-FP8
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 40
+        chat_template_kwargs:
+          enable_thinking: false
+
+      # GLM-4.5-FP8 — zai-org/GLM-4.5-FP8, 355B MoE (32B active), 128K ctx
+      # (max_model_len 131072 on this deployment). Same 4× DGX Spark pool as
+      # GLM-4.6: one resident model per endpoint, so this candidate only
+      # resolves when GLM-4.5 is up (reachable_only hides the others).
+      # Samplers mirror GLM-4.6 (same 355B family; Z.AI API defaults
+      # temp 1.0 / top_p 0.95 / top_k 40; checkpoint generation_config pins
+      # nothing — Z.AI: do not tune temp and top_p simultaneously).
+      # Chat template: enable_thinking only (false appends /nothink).
+      # No reasoning_effort knob — that is GLM-5.x-only.
+      - id: glm45
+        body:
+          model: zai-org/GLM-4.5-FP8
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 40
+        chat_template_kwargs:
+          enable_thinking: true
+
+      - id: glm45-instruct
+        body:
+          model: zai-org/GLM-4.5-FP8
+          temperature: 1.0
+          top_p: 0.95
+          top_k: 40
+        chat_template_kwargs:
+          enable_thinking: false
+
+      # GLM-4.7-FP8 — served as unsloth/GLM-4.7-FP8 on the same 4× DGX Spark
+      # pool (one resident per endpoint; currently the resident, max_model_len
+      # 202752 ≈ 200K). Unsloth FP8 quant's generation_config pins no sampler
+      # (eos/pad only), so samplers come from the official Z.AI GLM-4.7 card:
+      #   "Default Settings (Most Tasks)": temperature 1.0, top_p 0.95.
+      #   No top_k in the card recommendation → NOT pinned (vLLM default).
+      #   (Card's separate rows: Terminal/SWE-bench temp 0.7/top_p 1.0;
+      #   τ²-bench temp 0 — benchmark-only, not general use.)
+      # Chat template: enable_thinking + NEW clear_thinking knob. Card
+      # recommends preserved thinking (clear_thinking: false) for multi-turn
+      # agentic tasks (τ²-bench, Terminal Bench 2) → pinned on the thinking
+      # candidate; clients can still override via chat_template_kwargs.
+      - id: glm47
+        body:
+          model: unsloth/GLM-4.7-FP8
+          temperature: 1.0
+          top_p: 0.95
+        chat_template_kwargs:
+          enable_thinking: true
+          clear_thinking: false
+
+      - id: glm47-instruct
+        body:
+          model: unsloth/GLM-4.7-FP8
+          temperature: 1.0
+          top_p: 0.95
+        chat_template_kwargs:
+          enable_thinking: false
+
   # ──────────────────────────────────────────────
   # Generic profiles — clients address these IDs and lmproxy routes to the
   # first *reachable* candidate model at request time. This decouples harnesses
@@ -342,78 +523,113 @@ endpoints:
   # body/chat_template_kwargs override the chosen candidate's defaults.
   # ──────────────────────────────────────────────
 profiles:
-  # ── Tier 1: vision-capable (.189) — qwen3.6* / gemma4 / diffusiongemma ──
+  # ── Tier 1: vision-capable (.189) — qwen3.8* / qwen3.6-35b / gemma4 / diffusiongemma ──
   # Generic lanes. Whichever .189 model is resident wins; no non-vision fallback.
   - id: thinking
     candidates:
+      - qwen38-thinking
+      - muse-glimmer-thinking
+      - fable-thinking
       - gemma-thinking
+      - gemma4-26b-thinking
       - diffusiongemma
-      - skyfall
-      - qwen36-thinking
       - qwen36-35b-thinking
-      - qwen36-uncen-thinking
     chat_template_kwargs:
       enable_thinking: true
 
   # Non-thinking / instruct — fast, direct answers
+  # NOTE: Muse-Glimmer deliberately EXCLUDED — it has no enable_thinking toggle
+  # (reasoning always on via to=self channel); adding it here would ignore the
+  # profile's enable_thinking:false and still emit chain-of-thought.
   - id: instruct
     candidates:
+      - qwen38-instruct
+      - fable
       - gemma
+      - gemma4-26b
       - diffusiongemma
-      - skyfall
-      - qwen36-instruct
       - qwen36-35b-instruct
-      - qwen36-uncen-instruct
     chat_template_kwargs:
       enable_thinking: false
 
   # Coding — precise, thinking-enabled
   - id: coding
     candidates:
+      - qwen38-coding
+      - muse-glimmer-coding
+      - fable-thinking
       - gemma-thinking
+      - gemma4-26b-thinking
       - diffusiongemma
-      - skyfall
-      - qwen36-coding
       - qwen36-35b-coding
-      - qwen36-uncen-coding
     chat_template_kwargs:
       enable_thinking: true
 
   # Vision — multimodal
   - id: vision
     candidates:
+      - qwen38-vision
+      - muse-glimmer-vision
+      - fable
       - gemma
+      - gemma4-26b
       - diffusiongemma
-      - qwen36-vision
       - qwen36-35b-vision
-      - qwen36-uncen-vision
 
   # ── Tier 2: larger, non-vision (Sparks .136) — OWN category ──
-  # deepseek-v4 / glm5.2 / qwen3.5-397B / minimax. Addressed explicitly or via
-  # power-*; never silently substituted into the vision-capable generic lanes.
+  # deepseek-v4 / glm5.2 / glm4.7 / glm4.5 / glm4.6 (4.5/4.6/4.7 share the 4×
+  # Spark pool — one resident at a time; 4.7 currently up) / qwen3.5-397B /
+  # minimax. Addressed explicitly or via power-*; never silently substituted
+  # into the vision-capable lanes.
   - id: power-thinking
     candidates:
+      - glm47
+      - glm45
+      - glm46
       - glm-max
       - deepseek-max
       - minimax-thinking
       - qwen-thinking
+      - qwen-flash-next-thinking
+      - glm-53-flash-thinking
+
     chat_template_kwargs:
       enable_thinking: true
 
   - id: power-instruct
     candidates:
+      - glm47-instruct
+      - glm45-instruct
+      - glm46-instruct
       - glm
       - deepseek
       - minimax
+      - qwen-flash-next-instruct
+      - glm-53-flash-instruct
     chat_template_kwargs:
       enable_thinking: false
 
   - id: power-coding
     candidates:
+      - glm47
+      - glm45
+      - glm46
       - glm-high
       - deepseek-max
       - qwen-coding
       - minimax
+      - qwen-flash-next-thinking
+      - glm-53-flash-coding
     chat_template_kwargs:
       enable_thinking: true
 
+  # ── Creative writing / ghostwriter (.189) — fable-fusion or ortenzaya ──
+  # Fable-Fusion-711 (vLLM INT8) preferred; Ortenzya (llama.cpp GGUF) fallback.
+  # Both share :8030 — only one resident at a time. Reachability routing picks
+  # whichever is up. Also add fable as candidate in thinking/instruct lanes.
+  - id: writer
+    candidates:
+      - fable-thinking
+      - fable
+    chat_template_kwargs:
+      enable_thinking: true

@@ -295,6 +295,82 @@ models:
 
 ---
 
+## Profile Configuration (Generic Model Selection)
+
+The `profiles` section lets clients address a *generic* model ID that routes to
+the first **reachable** concrete model at request time. This decouples harnesses
+from specific backends: swap which server/model is up (e.g. via the .189
+inference UI) and the same profile keeps working, routing to whatever is
+actually available.
+
+### Profile Table
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `id` | string | **Yes** | The generic model ID clients send (must not collide with a model id) |
+| `candidates` | array of strings | **Yes** | Ordered list of concrete `ModelConfig` IDs (from any endpoint or top-level models); first *reachable* wins |
+| `path` | string | No | Optional path prefix for path-based routing |
+| `body` | object | No | Merged OVER the selected candidate's body defaults |
+| `extra_body` | object | No | Merged over the candidate's `extra_body` |
+| `chat_template_kwargs` | object | No | Merged over the candidate's `chat_template_kwargs` |
+
+**Semantics:**
+
+- Candidates are evaluated in order; the first whose upstream advertises the
+  candidate's model (via that host's `/v1/models`) is selected.
+- Upstream availability is cached for a short TTL (15s) so requests don't hammer
+  every backend, while still tracking live switches.
+- If no candidate is reachable, the first candidate is used as a fallback so
+  requests still route (and the backend returns its own error if truly down).
+- Profile-level `body`/`chat_template_kwargs` override the chosen candidate, so
+  a generic "thinking" profile can force `enable_thinking: true` regardless of
+  which model it lands on. The candidate's upstream `model` name is preserved.
+
+### Example
+
+```yaml
+endpoints:
+  - host: http://10.0.0.1:8000
+    models:
+      - id: qwen-thinking
+        body:
+          model: Qwen/Qwen3.5-397B
+          temperature: 1.0
+        chat_template_kwargs:
+          enable_thinking: true
+      - id: qwen-instruct
+        body:
+          model: Qwen/Qwen3.5-397B
+          temperature: 0.7
+        chat_template_kwargs:
+          enable_thinking: false
+  - host: http://10.0.0.2:8000
+    models:
+      - id: glm-thinking
+        body:
+          model: QuantTrio/GLM-5.2-Int4-Int8Mix
+        chat_template_kwargs:
+          enable_thinking: true
+
+profiles:
+  - id: thinking
+    candidates:
+      - qwen-thinking
+      - glm-thinking
+    chat_template_kwargs:
+      enable_thinking: true
+
+  - id: instruct
+    candidates:
+      - qwen-instruct
+```
+
+Clients send `"model": "thinking"` and lmproxy picks whichever of
+`qwen-thinking` / `glm-thinking` is currently up. Profiles are discoverable via
+`GET /v1/models` (listed with `owned_by: "profile:<id>"`).
+
+---
+
 ## API Endpoints
 
 ### `GET /v1/models`
