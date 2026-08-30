@@ -186,10 +186,20 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_, modelConfig, targetURL := p.resolveTargetURL(r.URL, requestID)
+	// Handle /v1/responses endpoint (Responses API)
+	// This uses body-based routing by model ID
+	if strings.HasSuffix(r.URL.Path, "/v1/responses") || r.URL.Path == "/v1/responses" {
+		p.responsesHandler(w, r, requestID, startTime)
+		return
+	}
+
+	endpointCfg, modelConfig, targetURL := p.resolveTargetURL(r.URL, requestID)
 	if targetURL == nil {
 		// Try body-based routing by model ID
 		targetURL, modelConfig = p.resolveTargetByModelID(r, requestID)
+		if targetURL != nil && modelConfig != nil {
+			endpointCfg, _ = p.findModelByID(modelConfig.ID)
+		}
 	}
 	if targetURL == nil {
 		http.Error(w, "Not Found", http.StatusNotFound)
@@ -203,7 +213,21 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 
 	slog.Debug("Forwarding request to backend", "request_id", requestID, "target_url", targetURL.String(), "method", r.Method)
 
-	body, err := prepareRequestBody(r, modelConfig, targetPath, p.maxRequestBodySize, requestID)
+	var upstreamMaxLen int64
+	if endpointCfg != nil && endpointCfg.MaxTokensOverride > 0 && modelConfig != nil {
+		served, _ := modelConfig.Body["model"].(string)
+		if served == "" {
+			served = modelConfig.ID
+		}
+		for _, um := range p.cachedUpstreams()[endpointCfg.Host] {
+			if um.ID == served && um.MaxModelLen > 0 {
+				upstreamMaxLen = um.MaxModelLen
+				break
+			}
+		}
+	}
+
+	body, err := prepareRequestBody(r, modelConfig, targetPath, p.maxRequestBodySize, requestID, endpointCfg, upstreamMaxLen)
 	if err != nil {
 		// Check for JSON parsing errors (syntax errors, not "invalid JSON" string)
 		status := http.StatusInternalServerError

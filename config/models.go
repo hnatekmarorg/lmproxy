@@ -40,6 +40,10 @@ type ModelConfig struct {
 type Endpoint struct {
 	Host   string        `yaml:"host"`
 	Models []ModelConfig `yaml:"models"`
+	// MaxTokensOverride raises clients' output budget (max_tokens /
+	// max_completion_tokens) to at least this value, clamped to the upstream
+	// model's max_model_len minus the estimated prompt. 0 disables.
+	MaxTokensOverride int `yaml:"max_tokens_override,omitempty"`
 }
 
 type LoggingConfig struct {
@@ -128,6 +132,9 @@ func Load(configPath string) (*Config, error) {
 	for i, endpoint := range config.Endpoints {
 		if endpoint.Host == "" {
 			return nil, fmt.Errorf("endpoint %d: host is required", i)
+		}
+		if endpoint.MaxTokensOverride < 0 {
+			return nil, fmt.Errorf("endpoint %d: max_tokens_override must be >= 0", i)
 		}
 		parsedURL, err := url.Parse(endpoint.Host)
 		if err != nil {

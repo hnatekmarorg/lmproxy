@@ -38,6 +38,7 @@ models:
 endpoints:
   # Array of backend endpoint configurations
   - host: "https://your-llm-server.com"
+    max_tokens_override: 65536   # Optional - raise clients' output budget (see below)
     models:
       # Array of model configurations per endpoint
       - id: "model-id"
@@ -52,6 +53,36 @@ logging:
 ```
 
 ---
+
+## Endpoint `max_tokens_override`
+
+Optional per-endpoint field. Raises the request's output budget
+(`max_tokens` / `max_completion_tokens`) to at least the given value.
+
+Motivation: some clients hard-cap output tokens regardless of what the model
+supports (e.g. opencode caps per-step `maxOutputTokens` at 32,000 — see
+anomalyco/opencode#29363), which truncates reasoning-heavy or long generations
+on backends with far larger limits.
+
+Behavior:
+
+- **Floor, not cap** — if the client already requests more than the override,
+  the request is left untouched.
+- **Context-clamped** — the applied value never exceeds
+  `upstream max_model_len − estimated prompt tokens − 512`. Prompt tokens are
+  estimated from character counts (~3 chars/token, erring high) plus fixed
+  allowances per image (2k) / audio (4k) part. vLLM rejects overflow with a
+  400, so this clamp prevents long-prompt failures when overriding.
+- Both `max_tokens` and `max_completion_tokens` are set, covering clients that
+  use either field.
+- `max_model_len` is read from the upstream `GET /v1/models` response (exposed
+  by vLLM) and cached with the standard upstream TTL per host; when unknown
+  (backend down or non-vLLM), the floor is applied without clamping.
+- `0` / unset disables the feature.
+
+Example: `max_tokens_override: 65536` turns opencode's 32,000 into 65,536; a
+request with a ~117k-token-estimated prompt against a 144k-context model gets
+`max_tokens ≈ 26,687` instead of a context-overflow error.
 
 ## Server Configuration
 
