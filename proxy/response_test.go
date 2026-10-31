@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,7 +30,7 @@ func TestForwardResponseBody_NonSSE(t *testing.T) {
 		Body:       body,
 	}
 
-	forwardResponseBody(recorder, resp, "test-request-id", time.Now())
+	forwardResponseBody(recorder, resp, "test-request-id", time.Now(), context.Background())
 
 	if recorder.Body.String() != "test response" {
 		t.Errorf("Expected 'test response', got %q", recorder.Body.String())
@@ -46,7 +47,7 @@ func TestForwardResponseBody_SSE(t *testing.T) {
 		Body:       body,
 	}
 
-	forwardResponseBody(recorder, resp, "test-request-id", time.Now())
+	forwardResponseBody(recorder, resp, "test-request-id", time.Now(), context.Background())
 
 	if !strings.Contains(recorder.Body.String(), "event: data") {
 		t.Errorf("Expected SSE content, got %q", recorder.Body.String())

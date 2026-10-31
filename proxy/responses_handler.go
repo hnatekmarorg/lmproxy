@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/hnatekmarorg/lmproxy/config"
 	"github.com/hnatekmarorg/lmproxy/util"
-	"github.com/google/uuid"
 )
 
 // responsesHandler handles the OpenAI Responses API (/v1/responses) by converting
@@ -21,12 +21,14 @@ import (
 // converting the response back to Responses API format.
 //
 // The Responses API uses:
-//   POST /v1/responses
-//   {"model": "...", "input": "...", "instructions": "...", "max_output_tokens": N, ...}
+//
+//	POST /v1/responses
+//	{"model": "...", "input": "...", "instructions": "...", "max_output_tokens": N, ...}
 //
 // This is converted to:
-//   POST /v1/chat/completions
-//   {"model": "...", "messages": [...], "max_tokens": N, ...}
+//
+//	POST /v1/chat/completions
+//	{"model": "...", "messages": [...], "max_tokens": N, ...}
 func (p *Proxy) responsesHandler(w http.ResponseWriter, r *http.Request, requestID string, startTime time.Time) {
 	// Parse the Responses API request body
 	bodyBytes, err := io.ReadAll(io.LimitReader(r.Body, int64(p.maxRequestBodySize)))
@@ -110,8 +112,9 @@ func (p *Proxy) responsesHandler(w http.ResponseWriter, r *http.Request, request
 	slog.Debug("Forwarding Responses API request as Chat Completions",
 		"request_id", requestID, "model", modelID, "target", targetURL.String())
 
-	// Build and forward the request
-	proxyReq, err := http.NewRequest("POST", targetURL.String(), bytes.NewBuffer(chatBodyBytes))
+	// Build and forward the request. The client's context is carried so a
+	// disconnect aborts the upstream call instead of leaving it running.
+	proxyReq, err := http.NewRequestWithContext(r.Context(), "POST", targetURL.String(), bytes.NewBuffer(chatBodyBytes))
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "Bad Gateway")
 		return

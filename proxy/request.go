@@ -79,7 +79,10 @@ func prepareRequestBody(r *http.Request, modelConfig *config.ModelConfig, target
 }
 
 func buildProxyRequest(r *http.Request, targetURL *url.URL, body io.Reader) (*http.Request, error) {
-	proxyReq, err := http.NewRequest(r.Method, targetURL.String(), body)
+	// Carry the client's request context: when the client disconnects mid-stream,
+	// the context is canceled and the transport tears down the backend connection,
+	// so vLLM stops generating for a client that is no longer reading.
+	proxyReq, err := http.NewRequestWithContext(r.Context(), r.Method, targetURL.String(), body)
 	if err != nil {
 		return nil, err
 	}

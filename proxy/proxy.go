@@ -259,6 +259,6 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 	copyHeaders(w.Header(), resp.Header)
 	w.WriteHeader(resp.StatusCode)
 
-	responseSize := forwardResponseBody(w, resp, requestID, startTime)
+	responseSize := forwardResponseBody(w, resp, requestID, startTime, r.Context())
 	slog.Info("Request completed", "request_id", requestID, "status", resp.StatusCode, "duration_ms", time.Since(startTime).Milliseconds(), "response_size", responseSize)
 }
