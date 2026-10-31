@@ -40,6 +40,10 @@ type ModelConfig struct {
 type Endpoint struct {
 	Host   string        `yaml:"host"`
 	Models []ModelConfig `yaml:"models"`
+	// MaxTokensOverride raises clients' output budget (max_tokens /
+	// max_completion_tokens) to at least this value, clamped to the upstream
+	// model's max_model_len minus the estimated prompt. 0 disables.
+	MaxTokensOverride int `yaml:"max_tokens_override,omitempty"`
 }
 
 type LoggingConfig struct {
@@ -60,6 +64,22 @@ type Config struct {
 	Logging   LoggingConfig `yaml:"logging"`
 	Models    []ModelConfig `yaml:"models,omitempty"`
 	Endpoints []Endpoint    `yaml:"endpoints"`
+	Profiles  []Profile     `yaml:"profiles,omitempty"`
+}
+
+// Profile is a generic model selector: clients address the profile ID and the
+// proxy routes to the first *reachable* candidate model at request time.
+// Candidates reference concrete ModelConfig IDs (from any endpoint, or top-level
+// models). Profile-level body/chat_template_kwargs are merged OVER the selected
+// candidate's own defaults, so a "thinking" profile stays generic while the
+// candidate supplies the actual upstream model name and model-specific params.
+type Profile struct {
+	ID                 string                 `yaml:"id"`
+	Candidates         []string               `yaml:"candidates"`
+	Path               string                 `yaml:"path,omitempty"`
+	Body               map[string]interface{} `yaml:"body,omitempty"`
+	ExtraBody          map[string]interface{} `yaml:"extra_body,omitempty"`
+	ChatTemplateKwargs map[string]interface{} `yaml:"chat_template_kwargs,omitempty"`
 }
 
 func Load(configPath string) (*Config, error) {
@@ -113,6 +133,9 @@ func Load(configPath string) (*Config, error) {
 		if endpoint.Host == "" {
 			return nil, fmt.Errorf("endpoint %d: host is required", i)
 		}
+		if endpoint.MaxTokensOverride < 0 {
+			return nil, fmt.Errorf("endpoint %d: max_tokens_override must be >= 0", i)
+		}
 		parsedURL, err := url.Parse(endpoint.Host)
 		if err != nil {
 			return nil, fmt.Errorf("endpoint %d: invalid host URL %q: %w", i, endpoint.Host, err)
@@ -152,6 +175,40 @@ func Load(configPath string) (*Config, error) {
 		}
 	}
 
+	// Validate profiles
+	seenProfileIDs := make(map[string]bool)
+	for i, profile := range config.Profiles {
+		if profile.ID == "" {
+			return nil, fmt.Errorf("profile %d: id is required", i)
+		}
+		if seenModelIDs[profile.ID] {
+			return nil, fmt.Errorf("profile id %q conflicts with a model id", profile.ID)
+		}
+		if seenProfileIDs[profile.ID] {
+			return nil, fmt.Errorf("duplicate profile id %q", profile.ID)
+		}
+		seenProfileIDs[profile.ID] = true
+		if len(profile.Candidates) == 0 {
+			return nil, fmt.Errorf("profile %q: at least one candidate is required", profile.ID)
+		}
+		seenCandidateIDs := make(map[string]bool)
+		for _, cand := range profile.Candidates {
+			if cand == "" {
+				return nil, fmt.Errorf("profile %q: candidate id cannot be empty", profile.ID)
+			}
+			if !seenModelIDs[cand] {
+				return nil, fmt.Errorf("profile %q: candidate %q does not match any configured model", profile.ID, cand)
+			}
+			if seenCandidateIDs[cand] {
+				return nil, fmt.Errorf("profile %q: duplicate candidate %q", profile.ID, cand)
+			}
+			seenCandidateIDs[cand] = true
+		}
+		if profile.Path != "" && !strings.HasPrefix(profile.Path, "/") {
+			return nil, fmt.Errorf("profile %d (%s): path must start with /", i, profile.ID)
+		}
+	}
+
 	return &config, nil
 }
 
@@ -178,6 +235,34 @@ func (c *Config) EndpointForModel(modelID string) *Endpoint {
 			if model.ID == modelID {
 				return &c.Endpoints[i]
 			}
+		}
+	}
+	return nil
+}
+
+// FindModel returns the first Endpoint and ModelConfig whose ID matches, or
+// (nil, nil) if not found. Top-level models are checked last.
+func (c *Config) FindModel(modelID string) (*Endpoint, *ModelConfig) {
+	for i := range c.Endpoints {
+		for j := range c.Endpoints[i].Models {
+			if c.Endpoints[i].Models[j].ID == modelID {
+				return &c.Endpoints[i], &c.Endpoints[i].Models[j]
+			}
+		}
+	}
+	for j := range c.Models {
+		if c.Models[j].ID == modelID {
+			return nil, &c.Models[j]
+		}
+	}
+	return nil, nil
+}
+
+// ProfileForModel returns the profile with the given ID, or nil.
+func (c *Config) ProfileForModel(profileID string) *Profile {
+	for i := range c.Profiles {
+		if c.Profiles[i].ID == profileID {
+			return &c.Profiles[i]
 		}
 	}
 	return nil
